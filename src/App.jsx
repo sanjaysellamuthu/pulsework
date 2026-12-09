@@ -10,6 +10,7 @@ import {
   Nav,
   NavItem,
   Main,
+  Button,
 } from "./styles";
 import {
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   BarChart3,
   Settings as SettingsIcon,
 } from "lucide-react";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Tasks from "./pages/Tasks";
@@ -29,16 +31,20 @@ import SettingsPage from "./pages/Settings";
 function LayoutShell({ children }) {
   const nav = useNavigate();
   const location = useLocation();
+  const { user, logout } = useAuth();
+
   const links = [
     ["/dashboard", "Dashboard", LayoutDashboard],
     ["/tasks", "Tasks", ListTodo],
-    ["/users", "Users", UsersIcon],
+    ...(user?.role === "admin" ? [["/users", "Users", UsersIcon]] : []),
     ["/analytics", "Analytics", BarChart3],
     ["/settings", "Settings", SettingsIcon],
   ];
 
-  // TODO: Add logout behavior when you implement authentication.
-  function logout() {}
+  async function handleLogout() {
+    await logout();
+    nav("/login", { replace: true });
+  }
 
   return (
     <Shell>
@@ -46,11 +52,16 @@ function LayoutShell({ children }) {
         <Brand>
           Pulse<span>Works</span>
         </Brand>
-        <div>
-          Student Workspace
-          <button onClick={logout} style={{ marginLeft: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span>
+            {user?.name} ({user?.role})
+          </span>
+          <Button
+            onClick={handleLogout}
+            style={{ padding: "7px 14px", fontSize: 13 }}
+          >
             Logout
-          </button>
+          </Button>
         </div>
       </Topbar>
       <Layout>
@@ -74,24 +85,50 @@ function LayoutShell({ children }) {
   );
 }
 
-function WorkspacePage({ children }) {
+function WorkspacePage({ children, adminOnly = false }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div style={{ padding: 40, textAlign: "center" }}>Loading workspace...</div>
+    );
+  }
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  if (adminOnly && user.role !== "admin") {
+    return <Navigate to="/dashboard" replace />;
+  }
   return <LayoutShell>{children}</LayoutShell>;
+}
+
+function PublicLoginRoute() {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div style={{ padding: 40, textAlign: "center" }}>Loading...</div>
+    );
+  }
+  if (user) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <Login />;
 }
 
 export default function App() {
   return (
-    <>
+    <AuthProvider>
       <GlobalStyle />
       <Routes>
-        <Route path="/login" element={<Login />} />
+        <Route path="/login" element={<PublicLoginRoute />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<WorkspacePage><Dashboard /></WorkspacePage>} />
         <Route path="/tasks" element={<WorkspacePage><Tasks /></WorkspacePage>} />
-        <Route path="/tasks/create" element={<WorkspacePage><CreateTask /></WorkspacePage>} />
-        <Route path="/users" element={<WorkspacePage><Users /></WorkspacePage>} />
+        <Route path="/tasks/create" element={<WorkspacePage adminOnly><CreateTask /></WorkspacePage>} />
+        <Route path="/users" element={<WorkspacePage adminOnly><Users /></WorkspacePage>} />
         <Route path="/analytics" element={<WorkspacePage><Analytics /></WorkspacePage>} />
         <Route path="/settings" element={<WorkspacePage><SettingsPage /></WorkspacePage>} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
-    </>
+    </AuthProvider>
   );
 }

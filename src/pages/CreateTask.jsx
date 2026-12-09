@@ -12,6 +12,11 @@ import {
   Button,
   ErrorText,
 } from "../styles";
+import {
+  getUsersApi,
+  createTaskApi,
+  getErrorMessage,
+} from "../services/api";
 
 export default function CreateTask() {
   const nav = useNavigate();
@@ -23,9 +28,17 @@ export default function CreateTask() {
     assignedTo: "",
   });
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  // TODO: Load users who can be assigned a task.
-  async function loadUsers() {}
+  async function loadUsers() {
+    setError("");
+    try {
+      const res = await getUsersApi();
+      setUsers(res?.data || []);
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to load users"));
+    }
+  }
 
   useEffect(() => {
     loadUsers();
@@ -35,9 +48,18 @@ export default function CreateTask() {
     setForm({ ...form, [event.target.name]: event.target.value });
   }
 
-  // TODO: Submit the new task and navigate back to the task list.
   async function submit(event) {
     event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await createTaskApi(form);
+      nav("/tasks");
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to create task"));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -77,7 +99,7 @@ export default function CreateTask() {
             >
               <option value="">Select user</option>
               {users
-                .filter((user) => !user.blocked)
+                .filter((user) => user.status !== false && !user.blocked)
                 .map((user) => (
                   <option key={user._id} value={user._id}>
                     {user.name} ({user.email})
@@ -86,7 +108,9 @@ export default function CreateTask() {
             </Select>
           </Field>
           {error && <ErrorText>{error}</ErrorText>}
-          <Button>Create &amp; Assign Task</Button>
+          <Button disabled={submitting}>
+            {submitting ? "Creating..." : "Create & Assign Task"}
+          </Button>
         </Form>
       </Card>
     </>

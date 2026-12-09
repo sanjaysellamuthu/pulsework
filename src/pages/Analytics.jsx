@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Title, Muted, Grid, Card, StatNumber } from "../styles";
+import { Title, Muted, Grid, Card, StatNumber, ErrorText } from "../styles";
+import { getTaskStatsApi, getErrorMessage } from "../services/api";
 
 export default function Analytics() {
   const [data, setData] = useState({
@@ -8,9 +9,23 @@ export default function Analytics() {
     inProgress: 0,
     completed: 0,
   });
+  const [error, setError] = useState("");
 
-  // TODO: Load task statistics for the analytics cards.
-  async function loadAnalytics() {}
+  async function loadAnalytics() {
+    setError("");
+    try {
+      const res = await getTaskStatsApi();
+      const stats = res?.data || {};
+      setData({
+        total: stats.totalTasks ?? 0,
+        pending: stats.totalPendingTasks ?? 0,
+        inProgress: stats.totalInProgressTasks ?? 0,
+        completed: stats.totalCompletedTasks ?? 0,
+      });
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to load analytics"));
+    }
+  }
 
   useEffect(() => {
     loadAnalytics();
@@ -20,6 +35,7 @@ export default function Analytics() {
     <>
       <Title>Analytics</Title>
       <Muted>Simple overview of task progress.</Muted>
+      {error && <ErrorText style={{ marginTop: 12 }}>{error}</ErrorText>}
       <Grid style={{ marginTop: 20 }}>
         <Card>
           <Muted>Total</Muted>

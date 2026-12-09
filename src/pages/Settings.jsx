@@ -9,23 +9,57 @@ import {
   Button,
   ErrorText,
 } from "../styles";
+import {
+  getMeApi,
+  updateProfileApi,
+  getErrorMessage,
+} from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 export default function Settings() {
   const [user, setUser] = useState({ name: "", email: "" });
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const { setUser: setAuthUser } = useAuth();
 
-  // TODO: Load the current user's profile.
-  async function loadUser() {}
+  async function loadUser() {
+    setError("");
+    try {
+      const res = await getMeApi();
+      if (res?.user) {
+        setUser(res.user);
+        setName(res.user.name || "");
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to load profile"));
+    }
+  }
 
   useEffect(() => {
     loadUser();
   }, []);
 
-  // TODO: Save the updated profile name.
   async function save(event) {
     event.preventDefault();
+    setMessage("");
+    setError("");
+    setSaving(true);
+    try {
+      const res = await updateProfileApi({ name });
+      if (res?.user) {
+        setUser(res.user);
+        setName(res.user.name);
+        setAuthUser(res.user);
+        localStorage.setItem("pulseworks_user", JSON.stringify(res.user));
+      }
+      setMessage(res?.message || "Profile updated successfully");
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to update profile"));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -46,8 +80,10 @@ export default function Settings() {
             Email
             <Input value={user.email} disabled />
           </Field>
-          <Button>Save Changes</Button>
-          {message && <div>{message}</div>}
+          <Button disabled={saving}>
+            {saving ? "Saving..." : "Save Changes"}
+          </Button>
+          {message && <div style={{ color: "#1b5e20", fontWeight: 600 }}>{message}</div>}
           {error && <ErrorText>{error}</ErrorText>}
         </Form>
       </Card>

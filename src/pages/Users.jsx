@@ -13,14 +13,33 @@ import {
   SecondaryButton,
   ErrorText,
 } from "../styles";
+import {
+  getUsersApi,
+  createUserApi,
+  blockUserApi,
+  deleteUserApi,
+  getErrorMessage,
+} from "../services/api";
 
 export default function Users() {
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  // TODO: Load users from the API.
-  async function load() {}
+  async function load() {
+    setError("");
+    try {
+      const res = await getUsersApi();
+      const normalized = (res?.data || []).map((u) => ({
+        ...u,
+        blocked: u.status === false || Boolean(u.blocked),
+      }));
+      setUsers(normalized);
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to load users"));
+    }
+  }
 
   useEffect(() => {
     load();
@@ -30,16 +49,40 @@ export default function Users() {
     setForm({ ...form, [event.target.name]: event.target.value });
   }
 
-  // TODO: Create a user and refresh the users list.
   async function add(event) {
     event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      await createUserApi(form);
+      setForm({ name: "", email: "", password: "" });
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to create user"));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  // TODO: Block or unblock the selected user and refresh the list.
-  async function block(id, blocked) {}
+  async function block(id, blocked) {
+    setError("");
+    try {
+      await blockUserApi(id, blocked);
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to update user status"));
+    }
+  }
 
-  // TODO: Delete the selected user and refresh the list.
-  async function del(id) {}
+  async function del(id) {
+    setError("");
+    try {
+      await deleteUserApi(id);
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to delete user"));
+    }
+  }
 
   return (
     <>
@@ -61,7 +104,9 @@ export default function Users() {
             <Input name="password" type="password" value={form.password} onChange={change} required />
           </Field>
           {error && <ErrorText>{error}</ErrorText>}
-          <Button>Add User</Button>
+          <Button disabled={submitting}>
+            {submitting ? "Adding..." : "Add User"}
+          </Button>
         </Form>
       </Card>
       <Table>
