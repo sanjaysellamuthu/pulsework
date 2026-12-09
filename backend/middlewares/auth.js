@@ -1,85 +1,90 @@
-const jwt = require("jsonwebtoken");
-const User = require("../models/user");
+const { supabase } = require("../db/db");
+const { serializeUser } = require("../utils/serialize");
 
 exports.auth = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    authHeader && authHeader.startsWith("Bearer ")
+      ? authHeader.slice("Bearer ".length)
+      : null;
+  const token = bearerToken || req.cookies?.pulseworks_token;
+
+  if (!token) {
+    return res.status(401).json({
+      success: false,
+      message: "Unauthorized access",
+    });
+  }
+
   try {
-    const authHeader = req.headers.authorization;
-    const bearerToken =
-      authHeader && authHeader.startsWith("Bearer ")
-        ? authHeader.split(" ")[1]
-        : null;
-    const token = req.cookies?.pulseworks_token || bearerToken;
+    const { data: authData, error: authError } =
+      await supabase.auth.getUser(token);
 
-    if (!token) {
-      return res.status(401).json({
+    if (authError || !authData.user) {
+      const status =
+        authError?.status && authError.status >= 500 ? 503 : 401;
+      return res.status(status).json({
         success: false,
-        message: "Unauthorized access",
+        message:
+          status === 401
+            ? "Invalid or expired token"
+            : "Authentication service is unavailable",
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    if (!decoded) {
-      return res.status(401).json({
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id,email,name,role,status")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      console.error("Unable to load authenticated profile", profileError);
+      return res.status(503).json({
         success: false,
-        message: "Unauthorized access",
+        message: "Unable to verify the user profile",
       });
     }
-
-    const user = await User.findById(decoded.id).select("-password");
-    if (!user) {
+    if (!profile) {
       return res.status(401).json({
         success: false,
-        message: "No user found",
+        message: "No user profile found",
       });
     }
-
-    if (user.status === false) {
+    if (!profile.status) {
       return res.status(403).json({
         success: false,
         message: "Your account has been blocked",
       });
     }
 
-    req.user = user;
-    next();
-  } catch (err) {
-    return res.status(401).json({
+    req.user = serializeUser(profile);
+    return next();
+  } catch (error) {
+    console.error("Authentication check failed", error);
+    return res.status(503).json({
       success: false,
-      message: err.message || "Invalid or expired token",
+      message: "Authentication service is unavailable",
     });
   }
 };
 
-exports.authAdmin = async (req, res, next) => {
-  try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "This route is only for admin users",
-      });
-    }
-    next();
-  } catch (err) {
-    return res.status(500).json({
+exports.authAdmin = (req, res, next) => {
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
       success: false,
-      message: err.message,
+      message: "This route is only for admin users",
     });
   }
+  return next();
 };
 
-exports.authUsers = async (req, res, next) => {
-  try {
-    if (req.user.role !== "user") {
-      return res.status(403).json({
-        success: false,
-        message: "This route is only for users",
-      });
-    }
-    next();
-  } catch (err) {
-    return res.status(500).json({
+exports.authUsers = (req, res, next) => {
+  if (req.user.role !== "user") {
+    return res.status(403).json({
       success: false,
-      message: err.message,
+      message: "This route is only for users",
     });
   }
+  return next();
 };

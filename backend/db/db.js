@@ -1,11 +1,22 @@
-const mongoose = require("mongoose");
-exports.connect = async () => {
-  try {
-    // console.log("Dot env:", process.env.Link);
-    // console.log("Dot env:", process.env.Link);
-    await mongoose.connect(process.env.dbname);
-    console.log("Connection is successful");
-  } catch (e) {
-    console.log("Not able to connect");
-  }
-};
+require("dotenv").config();
+
+const { createClient } = require("@supabase/supabase-js");
+
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!supabaseUrl || !supabaseServiceRoleKey) {
+  throw new Error(
+    "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured",
+  );
+}
+
+const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
+  auth: {
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+    persistSession: false,
+  },
+});
+
+module.exports = { supabase };

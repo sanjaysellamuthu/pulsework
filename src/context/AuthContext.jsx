@@ -15,6 +15,13 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    function handleExpiredSession() {
+      localStorage.removeItem("pulseworks_token");
+      localStorage.removeItem("pulseworks_user");
+      setUser(null);
+    }
+
+    window.addEventListener("pulseworks:session-expired", handleExpiredSession);
     let active = true;
     async function verifySession() {
       const token = localStorage.getItem("pulseworks_token");
@@ -44,6 +51,10 @@ export function AuthProvider({ children }) {
     verifySession();
     return () => {
       active = false;
+      window.removeEventListener(
+        "pulseworks:session-expired",
+        handleExpiredSession,
+      );
     };
   }, []);
 

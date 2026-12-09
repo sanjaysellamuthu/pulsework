@@ -11,6 +11,8 @@ const api = axios.create({
   },
 });
 
+let refreshPromise = null;
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("pulseworks_token");
   if (token) {
@@ -18,6 +20,68 @@ api.interceptors.request.use((config) => {
   }
   return config;
 });
+
+function clearStoredAuth() {
+  localStorage.removeItem("pulseworks_token");
+  localStorage.removeItem("pulseworks_user");
+  window.dispatchEvent(new Event("pulseworks:session-expired"));
+}
+
+function refreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true })
+      .then(({ data }) => {
+        if (!data?.success || !data?.token) {
+          clearStoredAuth();
+          throw new Error(data?.message || "Session refresh failed");
+        }
+        localStorage.setItem("pulseworks_token", data.token);
+        return data.token;
+      })
+      .catch((error) => {
+        if ([401, 403].includes(error?.response?.status)) {
+          clearStoredAuth();
+        }
+        throw error;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const request = error.config;
+    const isAuthEndpoint = /\/auth\/(login|logout|refresh)(?:\?|$)/.test(
+      request?.url || "",
+    );
+
+    if (
+      error.response?.status !== 401 ||
+      !request ||
+      request._retry ||
+      isAuthEndpoint
+    ) {
+      return Promise.reject(error);
+    }
+
+    request._retry = true;
+    try {
+      const token = await refreshAccessToken();
+      request.headers = {
+        ...request.headers,
+        Authorization: `Bearer ${token}`,
+      };
+      return api(request);
+    } catch {
+      return Promise.reject(error);
+    }
+  },
+);
 
 export function getErrorMessage(error, fallback = "Something went wrong") {
   return (
